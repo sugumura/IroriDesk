@@ -230,6 +230,8 @@ jobs:
           key="$RUNNER_TEMP/tap_key"
           printf '%s\n' "$TAP_KEY" > "$key"
           chmod 600 "$key"
+          # 途中で終わったとき（変更なしの exit 0 や push の失敗）も、鍵のファイルを消す
+          trap 'rm -f "$key"' EXIT
           mkdir -p ~/.ssh
           ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
           export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes"
@@ -240,4 +242,3 @@ jobs:
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -qam "irori-desk $version"
           git push -q
-          rm -f "$key"
