@@ -26,7 +26,7 @@ jobs:
           # - platform: ubuntu-22.04
           #   args: ""
     runs-on: ${{ matrix.platform }}
-    # Windows の署名の Secrets（ES_*）は Environment「release」に置く。v* のタグで動いたときだけ使える
+    # Windows の署名の Secrets（ES_*）は Environment「release」に置く。v* のタグと main ブランチで動いたときだけ使え、ジョブが始まる前に承認が要る
     environment: release
     env:
       # Windows の署名の Secrets が登録されているか（`if` では secrets を直接参照できないため）
