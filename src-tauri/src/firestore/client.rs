@@ -6,6 +6,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::document::{DisplayDocument, DocumentPage, QueryResult, RestDocument};
+use super::explain::QueryExplain;
 use super::indexes::{
     CollectionIndexes, CompositeIndex, ListFieldsResponse, ListIndexesResponse, RestField,
 };
@@ -38,6 +39,9 @@ pub trait FirestoreApi: Send + Sync {
 
     /// structuredQuery を実行する（MVP ではカーソルによるページングなし）
     async fn run_query(&self, spec: &QuerySpec) -> AppResult<QueryResult>;
+
+    /// クエリを実行せずに、計画（使うインデックス）だけを取得する。読み取り1回分が課金される
+    async fn explain_query(&self, spec: &QuerySpec) -> AppResult<QueryExplain>;
 
     /// 条件に一致するドキュメント数（limit は無視する）。集計クエリなので全件は読み込まない
     async fn count(&self, spec: &QuerySpec) -> AppResult<u64>;
@@ -280,9 +284,36 @@ struct ListDocumentsResponse {
 struct RunQueryItem {
     document: Option<RestDocument>,
     read_time: Option<String>,
+    /// explainOptions を付けたときだけ、ストリームの最後の応答に入る
+    explain_metrics: Option<serde_json::Value>,
+}
+
+/// explainOptions を受け付けないデータベースが返すエラーか（そのときは Explain なしでやり直す）
+fn is_explain_unsupported(err: &AppError) -> bool {
+    matches!(
+        err,
+        AppError::Api { status, message, .. }
+            if status == "INVALID_ARGUMENT" && message.to_ascii_lowercase().contains("explain")
+    )
+}
+
+/// runQuery の本文に explainOptions を足す。analyze が false なら計画だけで、クエリは実行されない
+fn with_explain(body: &serde_json::Value, analyze: bool) -> serde_json::Value {
+    let mut body = body.clone();
+    body["explainOptions"] = json!({ "analyze": analyze });
+    body
 }
 
 impl RestClient {
+    async fn run_query_items(
+        &self,
+        url: Url,
+        body: &serde_json::Value,
+    ) -> AppResult<Vec<RunQueryItem>> {
+        let res = self.send(Method::POST, url, Some(body)).await?;
+        Ok(check_status(res).await?.json().await?)
+    }
+
     fn documents_root(&self) -> String {
         format!(
             "projects/{}/databases/{}/documents",
@@ -364,10 +395,24 @@ impl FirestoreApi for RestClient {
         let built = query::build(spec, &self.documents_root())?;
         let parent: Vec<&str> = built.parent_segments.iter().map(String::as_str).collect();
         let url = self.documents_url(&parent, ":runQuery");
-        let res = self.send(Method::POST, url, Some(&built.body)).await?;
-        let items: Vec<RunQueryItem> = check_status(res).await?.json().await?;
+        // 本番では analyze 付きの Explain を一緒に頼み、結果と統計を1回の実行で受け取る
+        // （料金はふつうのクエリと同じ）。Emulator は explainOptions を無視するので付けない
+        let items = if self.is_emulator {
+            self.run_query_items(url, &built.body).await?
+        } else {
+            match self
+                .run_query_items(url.clone(), &with_explain(&built.body, true))
+                .await
+            {
+                Err(e) if is_explain_unsupported(&e) => {
+                    self.run_query_items(url, &built.body).await?
+                }
+                other => other?,
+            }
+        };
         let mut documents = Vec::new();
         let mut read_time = None;
+        let mut explain = None;
         for item in items {
             if let Some(doc) = item.document {
                 documents.push(DisplayDocument::from_rest(doc)?);
@@ -375,12 +420,41 @@ impl FirestoreApi for RestClient {
             if item.read_time.is_some() {
                 read_time = item.read_time;
             }
+            if let Some(m) = item.explain_metrics {
+                explain = Some(QueryExplain::from_metrics(m));
+            }
         }
         Ok(QueryResult {
             documents,
             read_time,
             structured_query: built.body,
+            explain,
         })
+    }
+
+    async fn explain_query(&self, spec: &QuerySpec) -> AppResult<QueryExplain> {
+        if self.is_emulator {
+            return Err(AppError::InvalidInput(tr!(
+                "Firestore Emulator は Query Explain に対応していません",
+                "The Firestore Emulator does not support Query Explain"
+            )));
+        }
+        let built = query::build(spec, &self.documents_root())?;
+        let parent: Vec<&str> = built.parent_segments.iter().map(String::as_str).collect();
+        let url = self.documents_url(&parent, ":runQuery");
+        let items = self
+            .run_query_items(url, &with_explain(&built.body, false))
+            .await?;
+        items
+            .into_iter()
+            .find_map(|i| i.explain_metrics)
+            .map(QueryExplain::from_metrics)
+            .ok_or_else(|| {
+                AppError::Decode(tr!(
+                    "Query Explain の結果が返りませんでした",
+                    "The response did not include Query Explain results"
+                ))
+            })
     }
 
     async fn count(&self, spec: &QuerySpec) -> AppResult<u64> {
@@ -510,6 +584,44 @@ mod tests {
             parse_error_body("oops".into()),
             (String::new(), "oops".to_owned())
         );
+    }
+
+    #[test]
+    fn explain_options_are_added_to_the_body() {
+        let body = json!({ "structuredQuery": { "from": [{ "collectionId": "users" }] } });
+        assert_eq!(
+            with_explain(&body, false),
+            json!({
+                "structuredQuery": { "from": [{ "collectionId": "users" }] },
+                "explainOptions": { "analyze": false }
+            })
+        );
+        assert_eq!(
+            with_explain(&body, true)["explainOptions"]["analyze"],
+            json!(true)
+        );
+    }
+
+    #[test]
+    fn detects_databases_without_explain() {
+        let api = |status: &str, message: &str| AppError::Api {
+            service: "Firestore",
+            http_status: 400,
+            status: status.into(),
+            message: message.into(),
+        };
+        assert!(is_explain_unsupported(&api(
+            "INVALID_ARGUMENT",
+            "Unknown name \"explainOptions\": Cannot find field."
+        )));
+        assert!(!is_explain_unsupported(&api(
+            "FAILED_PRECONDITION",
+            "The query requires an index."
+        )));
+        assert!(!is_explain_unsupported(&api(
+            "INVALID_ARGUMENT",
+            "bad filter"
+        )));
     }
 
     #[test]
@@ -688,6 +800,15 @@ mod emulator_tests {
             .collect();
         assert_eq!(seqs, vec![json!(119), json!(116), json!(113)]);
         assert!(r.read_time.is_some());
+        // Emulator は Query Explain に対応していない（explainOptions を付けても無視される）
+        assert!(r.explain.is_none());
+        let err = c
+            .explain_query(&spec(
+                json!({ "targetKind": "collection", "target": "logs" }),
+            ))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AppError::InvalidInput(_)), "{err:?}");
 
         // collectionGroup（実体のない親 ghost 配下も含む）
         let r = c

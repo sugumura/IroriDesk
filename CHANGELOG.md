@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Query Explain: after running a query on a production project, the results show the index it used, the billable reads, the execution time and how many index entries and documents were scanned. The new **Explain** button checks the index without running the query (billed as one read). Not available on the Firestore Emulator, which does not support Query Explain.
+- MCP: `run_query` returns the same Query Explain summary in `explain`.
+- Saved queries: name and keep a query per connection with the **Save** button, and run it again from the history menu. Saved queries can be exported to a JSON file (conditions only, no data) and imported on another machine or connection to share them with your team.
+
 ## [1.0.1] - 2026-11-27
 
 ### Security

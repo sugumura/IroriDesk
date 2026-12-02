@@ -3,6 +3,7 @@ import type { ConnectionConfig } from "./api";
 import { type Appearance, normalizeAppearance } from "./appearance";
 import type { ColumnConfig } from "./columns";
 import type { HistoryEntry } from "./queryHistory";
+import type { SavedQuery } from "./savedQueries";
 import type { SavedSession } from "./session";
 
 const FILE = "settings.json";
@@ -77,6 +78,17 @@ export async function loadQueryHistory(): Promise<Record<string, HistoryEntry[]>
 export async function saveQueryHistory(history: Record<string, HistoryEntry[]>): Promise<void> {
   const s = await store();
   await s.set("queryHistory", history);
+}
+
+/** 接続ごとの、名前を付けて保存したクエリ */
+export async function loadSavedQueries(): Promise<Record<string, SavedQuery[]>> {
+  const s = await store();
+  return (await s.get<Record<string, SavedQuery[]>>("savedQueries")) ?? {};
+}
+
+export async function saveSavedQueries(saved: Record<string, SavedQuery[]>): Promise<void> {
+  const s = await store();
+  await s.set("savedQueries", saved);
 }
 
 /** 設定で指定した gcloud CLI の場所（null なら自動で探す） */

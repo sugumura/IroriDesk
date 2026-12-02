@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Loader2, Play, Plus, X } from "lucide-react";
-import type { OrderClause, QuerySpec, QueryValueType, WhereClause, WhereOp } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, Loader2, Play, Plus, ScanSearch, X } from "lucide-react";
+import type { OrderClause, QueryExplain, QuerySpec, QueryValueType, WhereClause, WhereOp } from "@/lib/api";
 import { formatTimestamp } from "@/lib/display";
 import type { FieldInfo } from "@/lib/fields";
 import { useFieldSuggestions } from "@/lib/useFieldSuggestions";
-import { type QueryTab, useStore } from "@/store";
+import { activeConnection, type QueryTab, useStore } from "@/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { sharedLayout } from "@/lib/layoutStorage";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { type TFunction, useT } from "@/i18n";
 import { ErrorBox } from "./ErrorBox";
@@ -208,6 +209,8 @@ function QueryForm({ tab }: { tab: QueryTab }) {
   const t = useT();
   const patch = useStore((s) => s.patchQuerySpec);
   const execute = useStore((s) => s.executeQuery);
+  const explain = useStore((s) => s.explainQuery);
+  const isEmulator = useStore((s) => activeConnection(s)?.kind === "emulator");
   const spec = tab.spec;
   const set = (p: Partial<QuerySpec> | ((s: QuerySpec) => Partial<QuerySpec>)) => patch(tab.id, p);
 
@@ -254,11 +257,24 @@ function QueryForm({ tab }: { tab: QueryTab }) {
           placeholder={t("query.limitNone")}
           className="h-7 w-24 text-xs"
         />
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <HistoryButton tab={tab} />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isEmulator || tab.loading || tab.explaining || !spec.target.trim()}
+          title={isEmulator ? t("query.explain.emulatorTitle") : t("query.explain.buttonTitle")}
+          onClick={() => void explain(tab.id)}
+        >
+          {tab.explaining ? <Loader2 className="animate-spin" /> : <ScanSearch />}
+          {t("query.explain.button")}
+        </Button>
         <Button type="submit" size="sm" disabled={tab.loading || !spec.target.trim()} title={t("query.runTitle")}>
           {tab.loading ? <Loader2 className="animate-spin" /> : <Play />}
           {t("query.run")}
         </Button>
+        </div>
       </div>
 
       <div className="space-y-1">
@@ -308,23 +324,128 @@ function QueryForm({ tab }: { tab: QueryTab }) {
   );
 }
 
-function SentQuery({ query }: { query: unknown }) {
+const nf = new Intl.NumberFormat();
+
+function indexText(explain: QueryExplain): string[] {
+  return explain.indexesUsed.map((i) => [i.queryScope, i.properties].filter(Boolean).join(" ")).filter(Boolean);
+}
+
+function InfoRow({ label, title, children }: { label: string; title?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex gap-2" title={title}>
+      <span className="w-24 shrink-0 text-muted-foreground">{label}</span>
+      <span className="min-w-0 break-words">{children}</span>
+    </div>
+  );
+}
+
+/** Query Explain の中身（インデックスと統計）。開くと Firestore が返した内容も見られる */
+function ExplainDetails({ explain, heading }: { explain: QueryExplain; heading: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const s = explain.stats;
+  const indexes = indexText(explain);
   return (
-    <div className="border-b">
+    <div className="space-y-1">
+      <div className="font-medium">{heading}</div>
+      <InfoRow label={t("query.explain.index")}>
+        <span className="font-mono">{indexes.length > 0 ? indexes.join(", ") : t("query.explain.noIndex")}</span>
+      </InfoRow>
+      {s?.readOperations != null && (
+        <InfoRow label={t("query.explain.readsLabel")} title={t("query.explain.readsTitle")}>
+          {nf.format(s.readOperations)}
+        </InfoRow>
+      )}
+      {s?.executionDurationMs != null && (
+        <InfoRow label={t("query.explain.durationLabel")} title={t("query.explain.durationTitle")}>
+          {t("query.explain.duration", { ms: nf.format(Math.round(s.executionDurationMs * 10) / 10) })}
+        </InfoRow>
+      )}
+      {s && (s.indexEntriesScanned != null || s.documentsScanned != null) && (
+        <InfoRow label={t("query.explain.scannedLabel")} title={t("query.explain.scannedTitle")}>
+          {t("query.explain.scanned", {
+            index: s.indexEntriesScanned != null ? nf.format(s.indexEntriesScanned) : "-",
+            docs: s.documentsScanned != null ? nf.format(s.documentsScanned) : "-",
+          })}
+        </InfoRow>
+      )}
+      <Disclosure label={t("query.explain.raw")} open={open} onToggle={() => setOpen((o) => !o)}>
+        <JsonCode text={JSON.stringify(explain.raw, null, 2)} className="max-h-48 overflow-auto" />
+      </Disclosure>
+    </div>
+  );
+}
+
+function Disclosure({
+  label,
+  open,
+  onToggle,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
       <button
         type="button"
-        className="flex w-full items-center gap-1 px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
-        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
+        onClick={onToggle}
       >
         {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-        {t("query.sentQuery")}
+        {label}
       </button>
-      {open && (
-        <JsonCode text={JSON.stringify(query, null, 2)} className="max-h-48 overflow-auto px-3 pb-2" />
-      )}
+      {open && children}
     </div>
+  );
+}
+
+/**
+ * 件数の行に置く、クエリの情報のボタン。読み取りの回数と実行時間を出し、
+ * 押すと Query Explain の詳細と、送信した structuredQuery を見られる。
+ * 結果（データ）を主にするため、行を増やさずここにまとめる
+ */
+function QueryInfo({ tab, ran }: { tab: QueryTab; ran: boolean }) {
+  const t = useT();
+  const [sentOpen, setSentOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  // Explain ボタンで計画が届いたら、結果が目に入るようにパネルを開く（最初の表示では開かない）
+  const lastPlan = useRef(tab.plan);
+  useEffect(() => {
+    if (tab.plan && tab.plan !== lastPlan.current) setOpen(true);
+    lastPlan.current = tab.plan;
+  }, [tab.plan]);
+  const stats = tab.explain?.stats;
+  const hasSent = ran && tab.structuredQuery !== null;
+  if (!tab.explain && !tab.plan && !hasSent) return null;
+
+  const parts: string[] = [];
+  if (stats?.readOperations != null) parts.push(t("query.explain.reads", { count: nf.format(stats.readOperations) }));
+  if (stats?.executionDurationMs != null)
+    parts.push(t("query.explain.duration", { ms: nf.format(Math.round(stats.executionDurationMs)) }));
+  if (parts.length === 0 && tab.plan) parts.push(t("query.explain.planShort"));
+  const label = parts.length > 0 ? parts.join(" · ") : t("query.explain.details");
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="xs" className="shrink-0 whitespace-nowrap" title={t("query.explain.detailsTitle")}>
+          <ScanSearch />
+          {label}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="max-h-[70vh] w-[28rem] max-w-[90vw] space-y-3 overflow-auto text-xs">
+        {tab.plan && <ExplainDetails explain={tab.plan} heading={t("query.explain.planOnly")} />}
+        {tab.explain && <ExplainDetails explain={tab.explain} heading={t("query.explain.title")} />}
+        {hasSent && (
+          <Disclosure label={t("query.sentQuery")} open={sentOpen} onToggle={() => setSentOpen((o) => !o)}>
+            <JsonCode text={JSON.stringify(tab.structuredQuery, null, 2)} className="max-h-48 overflow-auto" />
+          </Disclosure>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -373,7 +494,6 @@ function QueryResults({ tab, ran }: { tab: QueryTab; ran: boolean }) {
   return (
     <div className="@container flex h-full min-h-0 flex-col">
       {tab.error && <ErrorBox error={tab.error} className="m-3" />}
-      {ran && tab.structuredQuery !== null && <SentQuery query={tab.structuredQuery} />}
       <div className="min-h-0 flex-1">
         {!ran ? (
           <div className="h-full overflow-auto p-3">
@@ -399,7 +519,8 @@ function QueryResults({ tab, ran }: { tab: QueryTab; ran: boolean }) {
             {tab.totalCount !== null && t("query.totalSuffix", { count: tab.totalCount })}
           </span>
         )}
-        {tab.readTime && <span className="hidden shrink-0 whitespace-nowrap @3xl:inline" title={tab.readTime}>readTime: {formatTimestamp(tab.readTime)}</span>}
+        <QueryInfo tab={tab} ran={ran} />
+        {tab.readTime && <span className="hidden shrink-0 whitespace-nowrap @5xl:inline" title={tab.readTime}>readTime: {formatTimestamp(tab.readTime)}</span>}
         {tab.loading && <Loader2 className="size-3.5 animate-spin" />}
         <div className="flex-1" />
         {ran && tab.filter && (

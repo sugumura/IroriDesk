@@ -113,7 +113,7 @@ claude mcp add irori-desk -- "/Applications/Irori Desk.app/Contents/MacOS/irori-
 | `describe_collection` | `connection`, `collection`, `sample?`（既定 20、最大 50） | 先頭から数件を読み、フィールド名・型・出現率・値の例をまとめる。**エージェントが最初に使う想定** |
 | `list_documents` | `connection`, `collection`, `limit?`, `page_token?`, `fields?` | ドキュメントの一覧。`fields` で返すフィールドを絞れる |
 | `get_document` | `connection`, `path` | 1件のドキュメント |
-| `run_query` | `connection`, `collection`, `collection_group?`, `where?`, `order_by?`, `limit?`, `fields?` | アプリのクエリと同じ条件（where は AND）。インデックスが無いときは、作成用のリンクを含むエラー |
+| `run_query` | `connection`, `collection`, `collection_group?`, `where?`, `order_by?`, `limit?`, `fields?` | アプリのクエリと同じ条件（where は AND）。インデックスが無いときは、作成用のリンクを含むエラー。本番では、結果の `explain` に Query Explain の要約（使われたインデックス、課金される読み取りの回数、実行時間など）が入る |
 | `count` | `connection`, `collection`, `collection_group?`, `where?` | 件数（集計クエリ）。ドキュメントは読まないが、Firestore では 1,000 件ごとに 1 件分の読み取りとして課金される |
 | `list_indexes` | `connection`, `collection` | 複合インデックスと単一フィールドの例外 |
 | `list_auth_users` | `connection`, `limit?`, `page_token?` | Authentication のユーザー一覧（個人情報は `agentAuthPii` に従う） |

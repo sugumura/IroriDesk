@@ -263,6 +263,20 @@ fn not_allowed(key: &str) -> String {
     )
 }
 
+/// Query Explain の要約（使ったインデックスと、読み取りの回数など）
+fn explain_json(e: &crate::firestore::explain::QueryExplain) -> Value {
+    json!({
+        "indexes_used": e.indexes_used.iter().map(|i| json!({
+            "query_scope": i.query_scope,
+            "properties": i.properties,
+        })).collect::<Vec<_>>(),
+        "read_operations": e.stats.as_ref().and_then(|s| s.read_operations),
+        "execution_duration_ms": e.stats.as_ref().and_then(|s| s.execution_duration_ms),
+        "index_entries_scanned": e.stats.as_ref().and_then(|s| s.index_entries_scanned),
+        "documents_scanned": e.stats.as_ref().and_then(|s| s.documents_scanned),
+    })
+}
+
 fn kind_name(conn: &ConnectionConfig) -> &'static str {
     match conn.kind {
         ConnectionKind::Production => "production",
@@ -670,6 +684,7 @@ impl IroriMcp {
                     "notice": DATA_NOTICE,
                     "documents": docs,
                     "read_time": res.read_time,
+                    "explain": res.explain.as_ref().map(explain_json),
                 }),
             ))
         }

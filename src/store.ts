@@ -7,6 +7,10 @@ import {
   listAuthUsers,
   listCollectionIds,
   countDocuments,
+  openTextFile,
+  saveTextFile,
+  explainQuery,
+  type QueryExplain,
   listDocuments,
   lookupAuthUsers,
   type UserLookupKind,
@@ -21,6 +25,7 @@ import { resolveLang } from "@/i18n";
 import type { TFunction } from "@/i18n";
 import type { ColumnConfig } from "@/lib/columns";
 import { addToHistory, type HistoryEntry, summarizeQuery, whereText } from "@/lib/queryHistory";
+import { mergeImported, parseFile, type SavedQuery, toFile, upsertSavedQuery } from "@/lib/savedQueries";
 import type { SavedSession, SavedTab } from "@/lib/session";
 import {
   loadAppearance,
@@ -32,12 +37,14 @@ import {
   loadAgentSettings,
   loadGcloudPath,
   loadQueryHistory,
+  loadSavedQueries,
   loadSettings,
   saveAppearance,
   saveColumnConfigs,
   saveAgentSettings,
   saveGcloudPath,
   saveQueryHistory,
+  saveSavedQueries,
   saveSettings,
 } from "@/lib/settings";
 
@@ -78,6 +85,12 @@ export interface QueryTab {
   docs: DisplayDocument[];
   readTime: string | null;
   structuredQuery: unknown;
+  /** 実行したときの Query Explain（統計つき）。Emulator では null */
+  explain: QueryExplain | null;
+  /** Explain ボタンで取得した計画（クエリは実行していない）。次に実行すると消える */
+  plan: QueryExplain | null;
+  /** 計画だけを取得している間 true */
+  explaining: boolean;
   loading: boolean;
   error: AppError | null;
   view: "table" | "json";
@@ -190,6 +203,8 @@ interface State {
   columnConfigs: Record<string, ColumnConfig>;
   /** 接続IDごとのクエリ履歴（新しい順） */
   queryHistory: Record<string, HistoryEntry[]>;
+  /** 接続IDごとの、名前を付けて保存したクエリ（名前の順） */
+  savedQueries: Record<string, SavedQuery[]>;
   /** 設定で指定した gcloud CLI の場所（null なら自動で探す） */
   gcloudPath: string | null;
   /** AI エージェント（MCP）の読み取りの確認基準 */
@@ -222,10 +237,21 @@ interface State {
   /** 最新の spec に patch を当てる（連続した更新で古い値に上書きされないように） */
   patchQuerySpec(tabId: string, patch: Partial<QuerySpec> | ((spec: QuerySpec) => Partial<QuerySpec>)): void;
   executeQuery(tabId: string): Promise<void>;
+  /** クエリを実行せずに、計画（使うインデックス）だけを取得する */
+  explainQuery(tabId: string): Promise<void>;
   /** 履歴のクエリをタブに読み込んで実行する */
   runHistoryEntry(tabId: string, entry: HistoryEntry): void;
   removeHistoryEntry(ranAt: string): void;
   clearHistory(): void;
+  /** タブに入力中のクエリを、名前を付けて保存する（同じ名前は上書き） */
+  saveQueryAs(tabId: string, name: string): void;
+  /** 保存したクエリをタブに読み込んで実行する */
+  runSavedQuery(tabId: string, query: SavedQuery): void;
+  removeSavedQuery(id: string): void;
+  /** この接続の保存したクエリをファイルに書き出す。保存先のパス（キャンセル時は null）を返す */
+  exportSavedQueries(): Promise<string | null>;
+  /** ファイルから読み込んで、この接続の保存したクエリに足す。キャンセル時は null */
+  importSavedQueries(): Promise<ImportResult | null>;
 
   selectDocument(path: string | null): void;
   selectUser(user: DisplayUser | null): void;
@@ -246,6 +272,11 @@ interface State {
   setDetailView(view: "tree" | "json"): void;
   setTreeOpen(open: boolean): void;
 }
+
+/** 保存したクエリの読み込みの結果 */
+export type ImportResult =
+  | { ok: true; added: number; updated: number; skipped: number }
+  | { ok: false; reason: "notJson" | "wrongFormat" };
 
 let tabCounter = 0;
 const newTabId = () => `tab-${++tabCounter}`;
@@ -311,6 +342,8 @@ function writeSession(connectionId: string, session: SavedSession) {
 
 /** 件数の取得は一覧の読み込みとは別に走るため、タブごとに最新の要求だけを反映する */
 const countTokens = new Map<string, number>();
+/** Query Explain（計画だけ）の応答が古くなっていないかを見分ける番号 */
+const explainTokens = new Map<string, number>();
 
 const emptyRoot: RootCollections = { ids: null, loading: false, error: null };
 
@@ -383,6 +416,9 @@ export const useStore = create<State>((set, get) => {
           docs: [],
           readTime: null,
           structuredQuery: null,
+          explain: null,
+          plan: null,
+          explaining: false,
         });
       } else if (st.kind === "auth") {
         tabs.push({ ...common, kind: "auth", users: [], nextPageToken: null, search: null });
@@ -438,6 +474,7 @@ export const useStore = create<State>((set, get) => {
     appearance: DEFAULT_APPEARANCE,
     columnConfigs: {},
     queryHistory: {},
+    savedQueries: {},
     gcloudPath: null,
     agentSettings: DEFAULT_AGENT_SETTINGS,
 
@@ -445,11 +482,12 @@ export const useStore = create<State>((set, get) => {
       // 開発時は React の StrictMode で2回呼ばれるため、1回だけ実行する
       if (initStarted) return;
       initStarted = true;
-      const [settings, appearance, columnConfigs, queryHistory, savedSessions, gcloudPath, agentSettings] = await Promise.all([
+      const [settings, appearance, columnConfigs, queryHistory, savedQueries, savedSessions, gcloudPath, agentSettings] = await Promise.all([
         loadSettings(),
         loadAppearance(),
         loadColumnConfigs(),
         loadQueryHistory(),
+        loadSavedQueries(),
         loadSessions(),
         loadGcloudPath(),
         loadAgentSettings(),
@@ -460,7 +498,7 @@ export const useStore = create<State>((set, get) => {
       applyAppearance(appearance);
       syncLanguage(appearance);
       sessionSaveSuspended = true;
-      set({ ...settings, appearance, columnConfigs, queryHistory, gcloudPath, agentSettings, ready: true });
+      set({ ...settings, appearance, columnConfigs, queryHistory, savedQueries, gcloudPath, agentSettings, ready: true });
       if (settings.activeConnectionId) restoreSession(settings.activeConnectionId);
       sessionSaveSuspended = false;
       if (activeConnection(get())) void get().loadRootCollections();
@@ -532,6 +570,11 @@ export const useStore = create<State>((set, get) => {
       const { [id]: _removed, ...rest } = sessions;
       sessions = rest;
       void saveSessions(sessions);
+      if (get().savedQueries[id]) {
+        const { [id]: _saved, ...savedQueries } = get().savedQueries;
+        set({ savedQueries });
+        void saveSavedQueries(savedQueries);
+      }
       if (get().activeConnectionId === id) {
         const next = get().connections[0]?.id ?? null;
         sessionSaveSuspended = true;
@@ -727,6 +770,9 @@ export const useStore = create<State>((set, get) => {
         docs: [],
         readTime: null,
         structuredQuery: null,
+        explain: null,
+        plan: null,
+        explaining: false,
         loading: false,
         error: null,
         view: "table",
@@ -750,7 +796,8 @@ export const useStore = create<State>((set, get) => {
       if (!conn || tab?.kind !== "query") return;
       const seq = tab.requestSeq + 1;
       const spec = tab.spec;
-      updateTab<QueryTab>(tabId, { loading: true, error: null, requestSeq: seq, totalCount: null });
+      explainTokens.set(tabId, (explainTokens.get(tabId) ?? 0) + 1);
+      updateTab<QueryTab>(tabId, { loading: true, explaining: false, explain: null, plan: null, error: null, requestSeq: seq, totalCount: null });
       void refreshCount(tabId, spec);
       // 失敗したクエリも残す（インデックス作成後に再実行しやすいように）
       const history = { ...get().queryHistory, [conn.id]: addToHistory(get().queryHistory[conn.id] ?? [], spec) };
@@ -766,10 +813,30 @@ export const useStore = create<State>((set, get) => {
           docs: result.documents,
           readTime: result.readTime,
           structuredQuery: result.structuredQuery,
+          explain: result.explain,
         });
       } catch (e) {
         if (!isCurrent()) return;
         updateTab<QueryTab>(tabId, { loading: false, error: toAppError(e) });
+      }
+    },
+
+    async explainQuery(tabId) {
+      const conn = activeConnection(get());
+      const tab = get().tabs.find((t) => t.id === tabId);
+      if (!conn || tab?.kind !== "query" || tab.explaining) return;
+      // 実行（requestSeq）とは別に数える。計画の取得中にクエリを実行したら、計画の結果は捨てる
+      const token = (explainTokens.get(tabId) ?? 0) + 1;
+      explainTokens.set(tabId, token);
+      updateTab<QueryTab>(tabId, { explaining: true, error: null });
+      const isCurrent = () => explainTokens.get(tabId) === token;
+      try {
+        const plan = await explainQuery(conn, tab.spec);
+        if (!isCurrent()) return;
+        updateTab<QueryTab>(tabId, { explaining: false, plan });
+      } catch (e) {
+        if (!isCurrent()) return;
+        updateTab<QueryTab>(tabId, { explaining: false, error: toAppError(e) });
       }
     },
 
@@ -796,6 +863,54 @@ export const useStore = create<State>((set, get) => {
       delete history[id];
       set({ queryHistory: history });
       void saveQueryHistory(history);
+    },
+
+    saveQueryAs(tabId, name) {
+      const id = get().activeConnectionId;
+      const tab = get().tabs.find((t) => t.id === tabId);
+      if (!id || tab?.kind !== "query") return;
+      const savedQueries = { ...get().savedQueries, [id]: upsertSavedQuery(get().savedQueries[id] ?? [], name, tab.spec) };
+      set({ savedQueries });
+      void saveSavedQueries(savedQueries);
+    },
+
+    runSavedQuery(tabId, query) {
+      updateTab<QueryTab>(tabId, { spec: structuredClone(query.spec) });
+      void get().executeQuery(tabId);
+    },
+
+    removeSavedQuery(queryId) {
+      const id = get().activeConnectionId;
+      if (!id) return;
+      const savedQueries = {
+        ...get().savedQueries,
+        [id]: (get().savedQueries[id] ?? []).filter((q) => q.id !== queryId),
+      };
+      set({ savedQueries });
+      void saveSavedQueries(savedQueries);
+    },
+
+    async exportSavedQueries() {
+      const conn = activeConnection(get());
+      if (!conn) return null;
+      const list = get().savedQueries[conn.id] ?? [];
+      const text = `${JSON.stringify(toFile(list), null, 2)}\n`;
+      return saveTextFile(`irori-desk-queries_${conn.projectId}.json`, "JSON", "json", text);
+    },
+
+    async importSavedQueries() {
+      const id = get().activeConnectionId;
+      if (!id) return null;
+      const text = await openTextFile("JSON", "json");
+      if (text === null) return null;
+      const parsed = parseFile(text);
+      if (!parsed.ok) return parsed;
+      // ダイアログを開いている間に接続が変わっていたら、選んだときの接続に足す
+      const merged = mergeImported(get().savedQueries[id] ?? [], parsed.queries);
+      const savedQueries = { ...get().savedQueries, [id]: merged.list };
+      set({ savedQueries });
+      void saveSavedQueries(savedQueries);
+      return { ok: true, added: merged.added, updated: merged.updated, skipped: parsed.skipped };
     },
 
     selectDocument(path) {
