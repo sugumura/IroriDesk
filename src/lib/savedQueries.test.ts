@@ -51,6 +51,15 @@ describe("parseSpec", () => {
     expect(parseSpec({ ...spec, where: [{ ...spec.where[0], unknown: true }] })).toEqual(spec);
   });
 
+  it("reads OR groups and drops empty ones", () => {
+    const row = spec.where[0];
+    expect(parseSpec({ ...spec, orWhere: [[row], [], [{ ...row, extra: 1 }]] })).toEqual({ ...spec, orWhere: [[row], [row]] });
+    expect(parseSpec({ ...spec, orWhere: [[]] })).toEqual(spec);
+    expect(parseSpec({ ...spec, orWhere: "x" })).toBeNull();
+    expect(parseSpec({ ...spec, orWhere: [row] })).toBeNull();
+    expect(parseSpec({ ...spec, orWhere: [[{ ...row, op: "LIKE" }]] })).toBeNull();
+  });
+
   it("rejects wrong shapes", () => {
     expect(parseSpec(null)).toBeNull();
     expect(parseSpec({ ...spec, targetKind: "table" })).toBeNull();

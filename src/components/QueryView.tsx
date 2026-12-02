@@ -217,6 +217,20 @@ function QueryForm({ tab }: { tab: QueryTab }) {
   const replaceAt = <T,>(arr: T[], i: number, v: T) => arr.map((x, j) => (j === i ? v : x));
   const removeAt = <T,>(arr: T[], i: number) => arr.filter((_, j) => j !== i);
   const suggestions = useFieldSuggestions(tab);
+  const orWhere = spec.orWhere ?? [];
+  const newClause = (): WhereClause => ({ field: "", op: "==", valueType: "string", value: "" });
+  const addOrGroup = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      className="text-muted-foreground"
+      title={t("query.addOrGroupTitle")}
+      onClick={() => set((s) => ({ orWhere: [...(s.orWhere ?? []), [newClause()]] }))}
+    >
+      <Plus /> {t("query.addOrGroup")}
+    </Button>
+  );
 
   return (
     <form
@@ -248,15 +262,17 @@ function QueryForm({ tab }: { tab: QueryTab }) {
           placeholder={spec.targetKind === "collection" ? t("query.targetPathPlaceholder") : t("query.targetIdPlaceholder")}
           className="h-7 min-w-48 flex-1 font-mono text-xs"
         />
-        <span className="ml-2 text-xs text-muted-foreground">limit</span>
-        <Input
-          type="number"
-          min={1}
-          value={spec.limit ?? ""}
-          onChange={(e) => set({ limit: e.target.value === "" ? null : Number(e.target.value) })}
-          placeholder={t("query.limitNone")}
-          className="h-7 w-24 text-xs"
-        />
+        <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+          limit
+          <Input
+            type="number"
+            min={1}
+            value={spec.limit ?? ""}
+            onChange={(e) => set({ limit: e.target.value === "" ? null : Number(e.target.value) })}
+            placeholder={t("query.limitNone")}
+            className="h-7 w-20 text-xs text-foreground"
+          />
+        </label>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <HistoryButton tab={tab} />
         <Button
@@ -288,17 +304,56 @@ function QueryForm({ tab }: { tab: QueryTab }) {
             suggestions={suggestions}
           />
         ))}
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={() =>
-            set((s) => ({ where: [...s.where, { field: "", op: "==", valueType: "string", value: "" }] }))
-          }
-        >
-          <Plus /> {t("query.addWhere")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => set((s) => ({ where: [...s.where, newClause()] }))}
+          >
+            <Plus /> {t("query.addWhere")}
+          </Button>
+          {orWhere.length === 0 && addOrGroup}
+        </div>
       </div>
+
+      {/* OR でつなぐ追加のグループ。グループの中は AND */}
+      {orWhere.map((group, gi) => (
+        <div key={gi} className="space-y-1 border-t border-dashed pt-1.5">
+          <div className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+            {t("query.orLabel")}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              title={t("query.removeOrGroup")}
+              onClick={() => set((s) => ({ orWhere: removeAt(s.orWhere ?? [], gi) }))}
+            >
+              <X />
+            </Button>
+          </div>
+          {group.map((w, i) => (
+            <WhereRow
+              key={i}
+              clause={w}
+              onChange={(c) => set((s) => ({ orWhere: replaceAt(s.orWhere ?? [], gi, replaceAt(group, i, c)) }))}
+              onRemove={() => set((s) => ({ orWhere: replaceAt(s.orWhere ?? [], gi, removeAt(group, i)) }))}
+              suggestions={suggestions}
+            />
+          ))}
+          <div className="flex flex-wrap items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => set((s) => ({ orWhere: replaceAt(s.orWhere ?? [], gi, [...group, newClause()]) }))}
+            >
+              <Plus /> {t("query.addWhere")}
+            </Button>
+            {gi === orWhere.length - 1 && addOrGroup}
+          </div>
+        </div>
+      ))}
 
       <div className="space-y-1">
         <div className="text-xs font-medium text-muted-foreground">orderBy</div>
@@ -466,7 +521,10 @@ export function QueryView({ tab }: { tab: QueryTab }) {
       onLayoutChanged={onLayoutChanged}
     >
       <ResizablePanel id={formId} defaultSize="35" minSize={60}>
-        <QueryForm tab={tab} />
+        {/* 条件や OR のグループが増えても、フォームの中でスクロールして全部を見られるようにする */}
+        <div className="h-full overflow-auto">
+          <QueryForm tab={tab} />
+        </div>
       </ResizablePanel>
       <ResizableHandle />
       <ResizablePanel id={resultsId} minSize={120}>
@@ -514,7 +572,7 @@ function QueryResults({ tab, ran }: { tab: QueryTab; ran: boolean }) {
       </div>
       <div className="flex h-9 shrink-0 items-center gap-3 border-t px-3 text-xs text-muted-foreground">
         {ran && (
-          <span className="min-w-0 truncate" title={t("query.totalTitle")}>
+          <span className="shrink-0 whitespace-nowrap" title={t("query.totalTitle")}>
             {t("common.count", { count: tab.docs.length })}
             {tab.totalCount !== null && t("query.totalSuffix", { count: tab.totalCount })}
           </span>
@@ -526,7 +584,7 @@ function QueryResults({ tab, ran }: { tab: QueryTab; ran: boolean }) {
         {ran && tab.filter && (
           <span className="shrink-0 text-primary">{t("browse.filtered", { shown: shown.length, total: tab.docs.length })}</span>
         )}
-        {ran && <FilterInput className="w-40 min-w-24 shrink" value={tab.filter} onChange={(v) => setTabFilter(tab.id, v)} />}
+        {ran && <FilterInput className="w-40 min-w-16 shrink" value={tab.filter} onChange={(v) => setTabFilter(tab.id, v)} />}
         <div className="flex shrink-0 items-center gap-3">
           {ran && (
             <ExportMenu

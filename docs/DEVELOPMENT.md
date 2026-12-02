@@ -42,14 +42,26 @@ pnpm seed --project <projectId>
 ## Tests
 
 ```bash
-pnpm test                                         # frontend (vitest)
+pnpm test                                         # frontend (vitest): logic and UI interaction (*.test.tsx)
+pnpm test:e2e                                     # UI tests in a browser (Playwright)
 pnpm typecheck
 cd src-tauri && cargo test                        # Rust
 cd src-tauri && cargo test -- --include-ignored   # also run Emulator integration tests (needs pnpm emulator and pnpm seed)
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and on pull requests.
+CI (`.github/workflows/ci.yml`) runs the same checks on every push to `main` and on pull requests (except the Emulator integration tests).
+
+### UI tests
+
+UI tests run against a fake backend ([`src/test/fakeBackend.ts`](../src/test/fakeBackend.ts)) that answers Tauri calls with local data. They do not go through Rust or a real Firestore (those are covered by `cargo test` and the Emulator integration tests).
+
+- **Interaction tests** (`src/components/*.test.tsx`): check what happens when buttons are pressed, on jsdom. Part of `pnpm test`
+- **Browser tests** (`e2e/`): check layout and wrapping with real rendering, in WebKit (what the macOS app uses) and Chromium (close to WebView2 on Windows). Install the browsers once with `pnpm exec playwright install chromium webkit`
+- Screenshots are written to `e2e/screenshots/` (not used for comparison, because fonts differ between operating systems). In CI they are in the `e2e` artifact of the run
+- `pnpm dev:mock` serves the same UI at http://localhost:1430, to check the look in a browser without starting the app
+
+The fake backend is only loaded by `pnpm dev:mock` (Vite's `mock` mode) and is not part of the distributed app.
 
 ## Display JSON
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { QuerySpec } from "./api";
-import { addToHistory, MAX_HISTORY, sameQuery, summarizeQuery } from "./queryHistory";
+import { addToHistory, MAX_HISTORY, sameQuery, summarizeQuery, whereSummary } from "./queryHistory";
 
 const base: QuerySpec = {
   targetKind: "collection",
@@ -55,5 +55,31 @@ describe("summarizeQuery", () => {
         limit: null,
       }),
     ).toBe("group(orders) · tags array-contains-any a,b · nickname != null");
+  });
+});
+
+describe("OR groups", () => {
+  const name = { field: "name", op: "==", valueType: "string", value: "Alice" } as const;
+  const age = { field: "age", op: ">", valueType: "integer", value: "20" } as const;
+  const withOr: QuerySpec = { ...base, orWhere: [[name, age], [{ ...name, value: "Bob" }]] };
+
+  it("summarizes as one OR expression", () => {
+    expect(whereSummary(base)).toEqual(['level == "error"']);
+    expect(whereSummary(withOr)).toEqual(['level == "error" OR (name == "Alice" AND age > 20) OR name == "Bob"']);
+    expect(summarizeQuery(withOr)).toBe(
+      'logs · level == "error" OR (name == "Alice" AND age > 20) OR name == "Bob" · seq desc · limit 5',
+    );
+    // where が空で OR のグループが1つだけなら、ふつうの条件と同じ
+    expect(whereSummary({ ...base, where: [], orWhere: [[name, age]] })).toEqual(['name == "Alice"', "age > 20"]);
+  });
+
+  it("treats empty groups as no OR, and different groups as different queries", () => {
+    const blank = { field: " ", op: "==", valueType: "string", value: "" } as const;
+    expect(sameQuery(base, { ...base, orWhere: [] })).toBe(true);
+    expect(sameQuery(base, { ...base, orWhere: [[], [blank]] })).toBe(true);
+    expect(sameQuery(base, withOr)).toBe(false);
+    expect(sameQuery(withOr, { ...withOr, orWhere: [[name, age], [{ ...name, value: "Bob" }], []] })).toBe(true);
+    expect(addToHistory([], withOr)[0].spec.orWhere).toHaveLength(2);
+    expect("orWhere" in addToHistory([], base)[0].spec).toBe(false);
   });
 });

@@ -14,6 +14,8 @@
     "emulator": "firebase emulators:start --only firestore,auth --project demo-firestore-viewer",
     "seed": "node scripts/seed.mjs",
     "test": "vitest run",
+    "dev:mock": "vite --mode mock --port 1430 --strictPort",
+    "test:e2e": "playwright test",
     "notices": "node scripts/notices.mjs",
     "icons": "tauri icon assets/icon.svg && node -e \"for (const d of ['android','ios']) require('fs').rmSync('src-tauri/icons/'+d, { recursive: true, force: true })\""
   },
@@ -42,12 +44,17 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tauri-apps/cli": "^2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
     "@types/node": "^26.6.3",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
     "firebase-tools": "^15.37.0",
+    "jsdom": "^31.0.1",
     "typescript": "~6.0.3",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"

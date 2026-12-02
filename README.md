@@ -42,7 +42,7 @@ To connect to production projects you also need the [Google Cloud SDK (gcloud)](
 ## Features
 
 - **Browse**: collection tree that follows the path you are in (with sibling subcollections), document list with paging and virtual scrolling, document details as a tree or JSON, jumps to subcollections and referenced documents
-- **Query**: `where` (AND), `orderBy` and `limit` on a collection or collection group, field name suggestions, a link to create a missing composite index, per-connection history, saved queries (with export and import to share them), and Query Explain (the index used, billable reads and execution time; production only)
+- **Query**: `where` (AND, and groups combined with OR), `orderBy` and `limit` on a collection or collection group, field name suggestions, a link to create a missing composite index, per-connection history, saved queries (with export and import to share them), and Query Explain (the index used, billable reads and execution time; production only)
 - **Authentication**: user list, search by UID / email / phone number, and user details (providers, custom claims, …)
 - **Indexes**: composite indexes and single-field exemptions per collection
 - **Typed values**: timestamps, references, GeoPoints, bytes and large integers are shown with their types, and JSON stored as a string can be expanded as a tree

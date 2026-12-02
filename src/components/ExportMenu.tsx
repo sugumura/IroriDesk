@@ -53,7 +53,7 @@ export function ExportMenu({
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="xs" disabled={busy || count === 0} title={t("export.buttonTitle")}>
             {busy ? <Loader2 className="animate-spin" /> : <Download />}
-            <span className="hidden @md:inline">{t("export.button")}</span>
+            <span className="hidden @2xl:inline">{t("export.button")}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

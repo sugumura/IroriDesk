@@ -1,6 +1,6 @@
 /** クエリ画面・クエリ履歴・フィールド候補 */
 export const ja = {
-  totalSuffix: " / 条件に一致: 全 {count} 件",
+  totalSuffix: " / 全 {count} 件",
   totalTitle: "表示中の件数 / limit を外した場合に条件に一致する件数",
   run: "実行",
   runTitle: "実行（⌘/Ctrl+Enter）",
@@ -11,6 +11,10 @@ export const ja = {
   whereLabel: "where（AND）",
   addWhere: "条件を追加",
   removeWhere: "条件を削除",
+  orLabel: "OR（このグループの中は AND）",
+  addOrGroup: "OR のグループを追加",
+  addOrGroupTitle: "上の条件とは別の条件のグループを足す。どれかのグループを満たすドキュメントが返ります",
+  removeOrGroup: "この OR のグループを削除",
   addOrder: "並び順を追加",
   removeOrder: "並び順を削除",
   fieldPlaceholder: "フィールド（profile.city / __name__）",
@@ -84,7 +88,7 @@ export const ja = {
 };
 
 export const en: typeof ja = {
-  totalSuffix: " / {count} match in total",
+  totalSuffix: " / {count} total",
   totalTitle: "Shown / total matching without the limit",
   run: "Run",
   runTitle: "Run (⌘/Ctrl+Enter)",
@@ -95,6 +99,10 @@ export const en: typeof ja = {
   whereLabel: "where (AND)",
   addWhere: "Add condition",
   removeWhere: "Remove condition",
+  orLabel: "OR (AND inside this group)",
+  addOrGroup: "Add OR group",
+  addOrGroupTitle: "Add another group of conditions. Documents that match any group are returned",
+  removeOrGroup: "Remove this OR group",
   addOrder: "Add sort order",
   removeOrder: "Remove sort order",
   fieldPlaceholder: "Field (profile.city / __name__)",

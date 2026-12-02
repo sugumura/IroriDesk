@@ -72,13 +72,26 @@ export function parseSpec(v: unknown): QuerySpec | null {
   const limit = v.limit ?? null;
   if (limit !== null && (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1)) return null;
 
-  const outWhere: QuerySpec["where"] = [];
-  for (const w of where) {
-    if (!isRecord(w) || typeof w.field !== "string") return null;
-    if (!OPS.includes(w.op as WhereOp) || !VALUE_TYPES.includes(w.valueType as QueryValueType)) return null;
-    const value = w.value ?? "";
-    if (typeof value !== "string") return null;
-    outWhere.push({ field: w.field, op: w.op as WhereOp, valueType: w.valueType as QueryValueType, value });
+  const parseRows = (rows: unknown[]): QuerySpec["where"] | null => {
+    const out: QuerySpec["where"] = [];
+    for (const w of rows) {
+      if (!isRecord(w) || typeof w.field !== "string") return null;
+      if (!OPS.includes(w.op as WhereOp) || !VALUE_TYPES.includes(w.valueType as QueryValueType)) return null;
+      const value = w.value ?? "";
+      if (typeof value !== "string") return null;
+      out.push({ field: w.field, op: w.op as WhereOp, valueType: w.valueType as QueryValueType, value });
+    }
+    return out;
+  };
+  const outWhere = parseRows(where);
+  if (!outWhere) return null;
+  const orGroups = v.orWhere ?? [];
+  if (!Array.isArray(orGroups)) return null;
+  const outOr: QuerySpec["where"][] = [];
+  for (const g of orGroups) {
+    const rows = Array.isArray(g) ? parseRows(g) : null;
+    if (!rows) return null;
+    if (rows.length > 0) outOr.push(rows);
   }
   const outOrder: QuerySpec["orderBy"] = [];
   for (const o of orderBy) {
@@ -86,7 +99,14 @@ export function parseSpec(v: unknown): QuerySpec | null {
     if (o.direction !== "asc" && o.direction !== "desc") return null;
     outOrder.push({ field: o.field, direction: o.direction });
   }
-  return { targetKind: v.targetKind, target: v.target, where: outWhere, orderBy: outOrder, limit };
+  return {
+    targetKind: v.targetKind,
+    target: v.target,
+    where: outWhere,
+    ...(outOr.length > 0 ? { orWhere: outOr } : {}),
+    orderBy: outOrder,
+    limit,
+  };
 }
 
 export type ParseResult =

@@ -42,14 +42,26 @@ pnpm seed --project <projectId>
 ## テスト
 
 ```bash
-pnpm test                                         # フロントエンド（vitest）
+pnpm test                                         # フロントエンド（vitest）。ロジックと、画面の操作（*.test.tsx）
+pnpm test:e2e                                     # ブラウザでの画面のテスト（Playwright）
 pnpm typecheck
 cd src-tauri && cargo test                        # Rust
 cd src-tauri && cargo test -- --include-ignored   # Emulator を使う結合テストも含める（pnpm emulator と pnpm seed が必要）
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 ```
 
-CI（`.github/workflows/ci.yml`）は、`main` への push と Pull Request のたびに同じチェックを行います。
+CI（`.github/workflows/ci.yml`）は、`main` への push と Pull Request のたびに同じチェックを行います（Emulator を使う結合テストを除く）。
+
+### 画面のテスト
+
+画面のテストは、Tauri の呼び出しに手元のデータで答える偽物のバックエンド（[`src/test/fakeBackend.ts`](../src/test/fakeBackend.ts)）で動かします。Rust と本物の Firestore は通りません（そちらは `cargo test` と Emulator の結合テストで確かめます）。
+
+- **操作のテスト**（`src/components/*.test.tsx`）：jsdom の上で、ボタンを押したときの動きを確かめます。`pnpm test` に含まれます
+- **ブラウザでのテスト**（`e2e/`）：実際の描画で、並びや折り返しを確かめます。macOS のアプリと同じ WebKit と、Windows のアプリ（WebView2）に近い Chromium で動かします。最初に一度、`pnpm exec playwright install chromium webkit` でブラウザを入れてください
+- スクリーンショットは `e2e/screenshots/` に出ます（比較には使いません。フォントが OS で違うためです）。CI では、実行の Artifacts の `e2e` から見られます
+- `pnpm dev:mock` で、同じ画面を http://localhost:1430 で開けます。アプリを起動せずに、ブラウザで見た目を確かめたいときに使います
+
+偽物のバックエンドは、`pnpm dev:mock`（Vite の `mock` モード）のときだけ読み込まれ、配布するアプリには入りません。
 
 ## 表示用 JSON
 
