@@ -125,6 +125,9 @@ struct QueryArgs {
     #[serde(rename = "where")]
     #[schemars(rename = "where")]
     where_: Option<Vec<AgentWhere>>,
+    /// More groups of conditions, combined with OR: (where) OR (or_where[0]) OR (or_where[1]) ...
+    /// The conditions inside each group are combined with AND.
+    or_where: Option<Vec<Vec<AgentWhere>>>,
     order_by: Option<Vec<OrderArg>>,
     /// Maximum number of documents (default 50). Large reads ask the user for approval.
     limit: Option<u32>,
@@ -143,6 +146,9 @@ struct CountArgs {
     #[serde(rename = "where")]
     #[schemars(rename = "where")]
     where_: Option<Vec<AgentWhere>>,
+    /// More groups of conditions, combined with OR: (where) OR (or_where[0]) OR ...
+    /// The conditions inside each group are combined with AND.
+    or_where: Option<Vec<Vec<AgentWhere>>>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -288,6 +294,7 @@ fn query_spec(
     collection: &str,
     group: Option<bool>,
     where_: &Option<Vec<AgentWhere>>,
+    or_where: &Option<Vec<Vec<AgentWhere>>>,
     order_by: &Option<Vec<OrderArg>>,
     limit: Option<u32>,
 ) -> Result<QuerySpec, String> {
@@ -295,6 +302,11 @@ fn query_spec(
         .iter()
         .flatten()
         .map(to_where_clause)
+        .collect::<Result<Vec<_>, _>>()?;
+    let or_where = or_where
+        .iter()
+        .flatten()
+        .map(|g| g.iter().map(to_where_clause).collect::<Result<Vec<_>, _>>())
         .collect::<Result<Vec<_>, _>>()?;
     let order_by = order_by
         .iter()
@@ -320,6 +332,7 @@ fn query_spec(
         },
         target: collection.trim_matches('/').to_owned(),
         where_,
+        or_where,
         order_by,
         limit,
     })
@@ -628,7 +641,7 @@ impl IroriMcp {
     }
 
     #[tool(
-        description = "Run a Firestore query: where conditions (AND), order_by and limit, on a collection or a collection group. If a composite index is missing, the error includes a link to create it.",
+        description = "Run a Firestore query: where conditions (AND, plus or_where groups for OR), order_by and limit, on a collection or a collection group. If a composite index is missing, the error includes a link to create it.",
         annotations(read_only_hint = true)
     )]
     async fn run_query(
@@ -652,6 +665,7 @@ impl IroriMcp {
                 &target,
                 a.collection_group,
                 &a.where_,
+                &a.or_where,
                 &a.order_by,
                 Some(limit),
             )?;
@@ -714,7 +728,14 @@ impl IroriMcp {
         let result = async {
             let (_, conn) = self.connection(&a.connection)?;
             conn_used = Some(conn.clone());
-            let spec = query_spec(&target, a.collection_group, &a.where_, &None, None)?;
+            let spec = query_spec(
+                &target,
+                a.collection_group,
+                &a.where_,
+                &a.or_where,
+                &None,
+                None,
+            )?;
             let n = self
                 .inner
                 .state
@@ -896,13 +917,13 @@ mod tests {
             field: "total".into(),
             direction: Some("desc".into()),
         }]);
-        let spec = query_spec("orders", None, &w, &o, Some(10)).unwrap();
+        let spec = query_spec("orders", None, &w, &None, &o, Some(10)).unwrap();
         assert_eq!(spec.target_kind, TargetKind::Collection);
         assert_eq!(spec.order_by[0].direction, Direction::Desc);
         let bad = Some(vec![OrderArg {
             field: "total".into(),
             direction: Some("down".into()),
         }]);
-        assert!(query_spec("orders", None, &None, &bad, None).is_err());
+        assert!(query_spec("orders", None, &None, &None, &bad, None).is_err());
     }
 }

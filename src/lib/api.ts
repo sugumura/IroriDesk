@@ -122,6 +122,11 @@ export interface QuerySpec {
   /** collection ならコレクションパス、collectionGroup ならコレクションID */
   target: string;
   where: WhereClause[];
+  /**
+   * OR でつなぐ、追加の条件グループ（グループの中は AND）。
+   * 全体は (where) OR (orWhere[0]) OR (orWhere[1]) ... になる。以前に保存したクエリには無い
+   */
+  orWhere?: WhereClause[][];
   orderBy: OrderClause[];
   limit: number | null;
 }

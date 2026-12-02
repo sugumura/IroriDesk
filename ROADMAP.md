@@ -10,7 +10,6 @@ Irori Desk stays **read-only** for Firestore and Firebase Authentication. Featur
 
 - **winget**: install on Windows with `winget install sugumura.IroriDesk`.
 - **Better queries**
-  - `OR` conditions.
   - Load more results (cursor paging).
   - Sum and average aggregations.
 

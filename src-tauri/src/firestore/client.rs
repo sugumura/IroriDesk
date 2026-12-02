@@ -810,6 +810,26 @@ mod emulator_tests {
             .unwrap_err();
         assert!(matches!(err, AppError::InvalidInput(_)), "{err:?}");
 
+        // OR：(level == error AND seq >= 116) OR (seq == 0)
+        let r = c
+            .run_query(&spec(json!({
+                "targetKind": "collection", "target": "logs",
+                "where": [
+                    { "field": "level", "op": "==", "valueType": "string", "value": "error" },
+                    { "field": "seq", "op": ">=", "valueType": "integer", "value": "116" }
+                ],
+                "orWhere": [[{ "field": "seq", "op": "==", "valueType": "integer", "value": "0" }]],
+                "orderBy": [{ "field": "seq", "direction": "asc" }]
+            })))
+            .await
+            .unwrap();
+        let seqs: Vec<_> = r
+            .documents
+            .iter()
+            .map(|d| d.fields["seq"].clone())
+            .collect();
+        assert_eq!(seqs, vec![json!(0), json!(116), json!(119)]);
+
         // collectionGroup（実体のない親 ghost 配下も含む）
         let r = c
             .run_query(&spec(

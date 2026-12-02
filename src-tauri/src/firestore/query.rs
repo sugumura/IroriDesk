@@ -109,6 +109,10 @@ pub struct QuerySpec {
     pub target: String,
     #[serde(default, rename = "where")]
     pub where_: Vec<WhereClause>,
+    /// OR でつなぐ、追加の条件グループ。グループの中は AND。
+    /// 全体は `(where) OR (or_where[0]) OR (or_where[1]) ...` になる。空のグループは無視する
+    #[serde(default)]
+    pub or_where: Vec<Vec<WhereClause>>,
     #[serde(default)]
     pub order_by: Vec<OrderClause>,
     pub limit: Option<u32>,
@@ -324,6 +328,14 @@ impl Ctx<'_> {
     }
 }
 
+/// フィルターを AND / OR でまとめる。1つだけなら、そのまま返す
+fn composite(op: &str, mut filters: Vec<Value>) -> Value {
+    if filters.len() == 1 {
+        return filters.remove(0);
+    }
+    json!({ "compositeFilter": { "op": op, "filters": filters } })
+}
+
 /// `documents_root` は `projects/{p}/databases/{db}/documents`
 pub fn build(spec: &QuerySpec, documents_root: &str) -> AppResult<BuiltQuery> {
     let target = spec.target.trim();
@@ -360,25 +372,20 @@ pub fn build(spec: &QuerySpec, documents_root: &str) -> AppResult<BuiltQuery> {
     let mut sq = serde_json::Map::new();
     sq.insert("from".into(), json!([from]));
 
-    let filters = spec
-        .where_
-        .iter()
-        .map(|w| ctx.filter(w))
+    // グループの中は AND、グループどうしは OR。空のグループは無視する
+    let groups = std::iter::once(&spec.where_)
+        .chain(spec.or_where.iter())
+        .filter(|g| !g.is_empty())
+        .map(|g| {
+            let filters = g
+                .iter()
+                .map(|w| ctx.filter(w))
+                .collect::<AppResult<Vec<_>>>()?;
+            Ok(composite("AND", filters))
+        })
         .collect::<AppResult<Vec<_>>>()?;
-    match filters.len() {
-        0 => {}
-        1 => {
-            sq.insert(
-                "where".into(),
-                filters.into_iter().next().expect("len == 1"),
-            );
-        }
-        _ => {
-            sq.insert(
-                "where".into(),
-                json!({ "compositeFilter": { "op": "AND", "filters": filters } }),
-            );
-        }
+    if !groups.is_empty() {
+        sq.insert("where".into(), composite("OR", groups));
     }
 
     if !spec.order_by.is_empty() {
@@ -425,6 +432,7 @@ mod tests {
             target_kind: kind,
             target: target.into(),
             where_: vec![],
+            or_where: vec![],
             order_by: vec![],
             limit: None,
         }
@@ -638,6 +646,64 @@ mod tests {
         .unwrap();
         assert_eq!(s.where_[0].op, WhereOp::ArrayContainsAny);
         assert_eq!(s.order_by[0].direction, Direction::Desc);
+        // orWhere の無い、以前に保存したクエリも読める
+        assert!(s.or_where.is_empty());
+
+        let s: QuerySpec = serde_json::from_value(json!({
+            "targetKind": "collection",
+            "target": "users",
+            "orWhere": [[{ "field": "age", "op": ">", "valueType": "integer", "value": "20" }]]
+        }))
+        .unwrap();
+        assert_eq!(s.or_where[0][0].op, WhereOp::Gt);
+    }
+
+    #[test]
+    fn or_groups() {
+        let age = || w("age", WhereOp::Ge, ValueType::Integer, "20");
+        let active = || w("active", WhereOp::Eq, ValueType::Boolean, "true");
+        let name = || w("name", WhereOp::Eq, ValueType::String, "Alice");
+        let field = |f: &Value| f["fieldFilter"]["field"]["fieldPath"].clone();
+        let where_of =
+            |s: &QuerySpec| build(s, ROOT).unwrap().body["structuredQuery"]["where"].clone();
+
+        // (age AND active) OR name
+        let mut s = spec(TargetKind::Collection, "users");
+        s.where_ = vec![age(), active()];
+        s.or_where = vec![vec![name()]];
+        let f = where_of(&s);
+        assert_eq!(f["compositeFilter"]["op"], "OR");
+        let groups = f["compositeFilter"]["filters"].as_array().unwrap();
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0]["compositeFilter"]["op"], "AND");
+        assert_eq!(
+            groups[0]["compositeFilter"]["filters"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        // 条件が1つのグループは、AND で包まずにそのまま入れる
+        assert_eq!(field(&groups[1]), "name");
+
+        // 空のグループは無視する。残りが1つなら OR にしない
+        s.or_where = vec![vec![], vec![]];
+        assert_eq!(where_of(&s)["compositeFilter"]["op"], "AND");
+        s.where_ = vec![];
+        s.or_where = vec![vec![], vec![name()]];
+        assert_eq!(field(&where_of(&s)), "name");
+        s.or_where = vec![vec![]];
+        assert!(where_of(&s).is_null());
+
+        // 件数のクエリにも OR が入る
+        s.where_ = vec![age()];
+        s.or_where = vec![vec![name()]];
+        let count = build(&s, ROOT).unwrap().count_body();
+        assert_eq!(
+            count["structuredAggregationQuery"]["structuredQuery"]["where"]["compositeFilter"]
+                ["op"],
+            "OR"
+        );
     }
 
     #[test]

@@ -24,7 +24,7 @@ import { type Appearance, applyAppearance, DEFAULT_APPEARANCE } from "@/lib/appe
 import { resolveLang } from "@/i18n";
 import type { TFunction } from "@/i18n";
 import type { ColumnConfig } from "@/lib/columns";
-import { addToHistory, type HistoryEntry, summarizeQuery, whereText } from "@/lib/queryHistory";
+import { addToHistory, type HistoryEntry, summarizeQuery, whereSummary } from "@/lib/queryHistory";
 import { mergeImported, parseFile, type SavedQuery, toFile, upsertSavedQuery } from "@/lib/savedQueries";
 import type { SavedSession, SavedTab } from "@/lib/session";
 import {
@@ -150,9 +150,9 @@ export function tabTitle(t: Tab, tr: TFunction): string {
   const target = spec.target.trim();
   if (!target) return tr("tabs.newQuery");
   const head = spec.targetKind === "collectionGroup" ? `group(${target})` : target;
-  const where = t.ranSpec ? t.ranSpec.where.filter((w) => w.field.trim()) : [];
+  const where = t.ranSpec ? whereSummary(t.ranSpec) : [];
   if (where.length === 0) return head;
-  return `${head} · ${whereText(where[0])}${where.length > 1 ? ` +${where.length - 1}` : ""}`;
+  return `${head} · ${where[0]}${where.length > 1 ? ` +${where.length - 1}` : ""}`;
 }
 
 /** タブのツールチップ。クエリは条件をすべて含む要約 */
@@ -169,6 +169,7 @@ function isBlankQuery(t: Tab): boolean {
     !t.loading &&
     !t.spec.target.trim() &&
     t.spec.where.every((w) => !w.field.trim()) &&
+    (t.spec.orWhere ?? []).every((g) => g.every((w) => !w.field.trim())) &&
     t.spec.orderBy.every((o) => !o.field.trim())
   );
 }
