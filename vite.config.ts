@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
@@ -10,6 +10,13 @@ export default defineConfig(() => ({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
+  },
+
+  test: {
+    // 画面のテスト（*.test.tsx）は、ファイルの先頭の `@vitest-environment jsdom` で jsdom を使う
+    setupFiles: ["src/test/setup.ts"],
+    // e2e はブラウザのテスト（Playwright）なので、Vitest では動かさない
+    exclude: ["e2e/**", "node_modules/**", "dist/**", "src-tauri/**"],
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

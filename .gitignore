@@ -26,3 +26,7 @@ dist-ssr
 # macOS の署名・公証の秘密情報
 .env.signing
 *.p8
+
+# Playwright
+e2e/.results/
+e2e/screenshots/

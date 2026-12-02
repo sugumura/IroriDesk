@@ -28,6 +28,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      # 画面のテスト（ブラウザで、偽物のバックエンドを使う）
+      - name: Playwright のブラウザを入れる
+        run: pnpm exec playwright install --with-deps chromium webkit
+      - run: pnpm test:e2e
+      - name: 画面のテストのスクリーンショットと記録を残す
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e
+          path: |
+            e2e/screenshots/
+            e2e/.results/
+          if-no-files-found: ignore
+          retention-days: 7
       # tauri::generate_context! が dist を参照するため先にビルドする
       - run: pnpm build
       - name: Rust
