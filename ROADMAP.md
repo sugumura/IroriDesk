@@ -13,7 +13,6 @@ Irori Desk stays **read-only** for Firestore and Firebase Authentication. Featur
   - `OR` conditions.
   - Load more results (cursor paging).
   - Sum and average aggregations.
-  - Query Explain: show the index used and the number of reads (cost) for a query.
 
 ## Later
 
@@ -21,7 +20,6 @@ Irori Desk stays **read-only** for Firestore and Firebase Authentication. Featur
 - **Copy to the Emulator**: copy selected documents from a project into the local Firebase Emulator for debugging. Only the Emulator is written to.
 - **Field statistics**: types, value frequencies and missing fields across a collection, in the app (the MCP server already has `describe_collection`).
 - **Security rules**: view the rules, and check whether a user (UID) can read a document.
-- **Saved queries**: name and save queries, and export them to share with your team.
 
 ## Ideas
 

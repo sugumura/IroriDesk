@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::explain::QueryExplain;
 use super::value::fields_to_display;
 use crate::error::{AppError, AppResult};
 
@@ -20,6 +21,8 @@ pub struct QueryResult {
     pub read_time: Option<String>,
     /// 送信した structuredQuery（画面で確認できるようにする）
     pub structured_query: Value,
+    /// 使ったインデックスと、読み取りの回数などの統計（Query Explain）。Emulator では None
+    pub explain: Option<QueryExplain>,
 }
 
 /// REST の Document リソース

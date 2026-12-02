@@ -126,10 +126,34 @@ export interface QuerySpec {
   limit: number | null;
 }
 
+/** Query Explain：クエリが使うインデックスと、実行したときの統計 */
+export interface QueryExplain {
+  /** true ならクエリを実行した結果（統計あり）。false なら計画だけ */
+  analyzed: boolean;
+  indexesUsed: { queryScope: string | null; properties: string | null }[];
+  stats: {
+    resultsReturned: number | null;
+    /** 課金される読み取りの回数 */
+    readOperations: number | null;
+    executionDurationMs: number | null;
+    indexEntriesScanned: number | null;
+    documentsScanned: number | null;
+  } | null;
+  /** Firestore が返した explainMetrics そのまま */
+  raw: unknown;
+}
+
 export interface QueryResult {
   documents: DisplayDocument[];
   readTime: string | null;
   structuredQuery: unknown;
+  /** Emulator では null */
+  explain: QueryExplain | null;
+}
+
+/** クエリを実行せずに、計画（使うインデックス）だけを取得する。読み取り1回分が課金される */
+export function explainQuery(connection: ConnectionConfig, spec: QuerySpec): Promise<QueryExplain> {
+  return track(invoke("explain_query", { connection, spec }));
 }
 
 export function runQuery(connection: ConnectionConfig, spec: QuerySpec): Promise<QueryResult> {
@@ -144,6 +168,11 @@ export function saveTextFile(
   contents: string,
 ): Promise<string | null> {
   return invoke("save_text_file", { defaultName, filterName, extension, contents });
+}
+
+/** ファイルを選ぶダイアログを出して、テキストとして読む。キャンセル時は null */
+export function openTextFile(filterName: string, extension: string): Promise<string | null> {
+  return invoke("open_text_file", { filterName, extension });
 }
 
 /** Firebase Authentication のユーザー（パスワードのハッシュ等は Rust 側で除去済み） */

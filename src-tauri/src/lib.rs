@@ -17,6 +17,7 @@ use connection::ConnectionConfig;
 use error::AppResult;
 use firebase_auth::{AuthClient, DisplayUser, LookupKind, UserPage};
 use firestore::document::{DisplayDocument, DocumentPage, QueryResult};
+use firestore::explain::QueryExplain;
 use firestore::query::QuerySpec;
 use firestore::{FirestoreApi, RestClient};
 
@@ -99,6 +100,16 @@ async fn run_query(
     spec: QuerySpec,
 ) -> AppResult<QueryResult> {
     state.client(&connection)?.run_query(&spec).await
+}
+
+/// クエリを実行せずに、計画（使うインデックス）だけを取得する
+#[tauri::command]
+async fn explain_query(
+    state: tauri::State<'_, AppState>,
+    connection: ConnectionConfig,
+    spec: QuerySpec,
+) -> AppResult<QueryExplain> {
+    state.client(&connection)?.explain_query(&spec).await
 }
 
 #[tauri::command]
@@ -378,9 +389,11 @@ pub fn run() {
             get_document,
             list_documents,
             run_query,
+            explain_query,
             list_indexes,
             count_documents,
             export::save_text_file,
+            export::open_text_file,
             list_auth_users,
             lookup_auth_users,
             list_gcloud_accounts,
