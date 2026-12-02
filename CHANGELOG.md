@@ -6,12 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-02
+
 ### Added
 
 - Query Explain: after running a query on a production project, the results show the index it used, the billable reads, the execution time and how many index entries and documents were scanned. The new **Explain** button checks the index without running the query (billed as one read). Not available on the Firestore Emulator, which does not support Query Explain.
 - MCP: `run_query` returns the same Query Explain summary in `explain`.
 - Queries: `OR` conditions. Add groups of conditions with **Add OR group**; conditions inside a group are combined with AND, and the groups with OR, for example `(status == "error" AND level > 3) OR owner == "alice"`. The MCP tools `run_query` and `count` accept the same groups as `or_where`.
-- Saved queries: name and keep a query per connection with the **Save** button, and run it again from the history menu. Saved queries can be exported to a JSON file (conditions only, no data) and imported on another machine or connection to share them with your team.
+- Saved queries: name and keep a query per connection, and run it again, from the **Saved & history** menu of the query form. Saved queries can be exported to a JSON file (conditions only, no data) and imported on another machine or connection to share them with your team.
+
+### Changed
+
+- The query form keeps its buttons together on one row, and the status row under the results shows the counts as `10 / 10 total` so they are not cut off in narrow windows.
+
+### Security
+
+- Updated dependencies with known vulnerabilities: `cookie` (used by Tauri), and the development tools `cross-spawn` and `tar`.
 
 ## [1.0.1] - 2026-11-27
 
@@ -132,7 +142,8 @@ First public release.
 - Connections to production projects (ADC or a gcloud account per connection) and the Firebase Emulator. Read-only: no API that writes data is ever called.
 - Signed and notarized macOS build (Apple Silicon / Intel).
 
-[Unreleased]: https://github.com/sugumura/IroriDesk/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/sugumura/IroriDesk/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/sugumura/IroriDesk/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/sugumura/IroriDesk/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/sugumura/IroriDesk/compare/v0.7.2...v1.0.0
 [0.7.2]: https://github.com/sugumura/IroriDesk/compare/v0.7.1...v0.7.2
