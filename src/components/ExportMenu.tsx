@@ -51,7 +51,7 @@ export function ExportMenu({
     <div className="flex min-w-0 items-center gap-2">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="xs" disabled={busy || count === 0} title={t("export.buttonTitle")}>
+          <Button variant="outline" size="xs" disabled={busy || count === 0} aria-label={t("export.button")} title={t("export.buttonTitle")}>
             {busy ? <Loader2 className="animate-spin" /> : <Download />}
             <span className="hidden @2xl:inline">{t("export.button")}</span>
           </Button>
