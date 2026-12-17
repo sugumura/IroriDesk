@@ -12,7 +12,7 @@ Irori Desk（Tauri 2 + React + Rust）のビルド・テスト・リリースの
 | Rust（stable） | バックエンド | `rustup` で導入 |
 | Xcode Command Line Tools（macOS） | ビルド | 初回は `sudo xcodebuild -license accept` が必要な場合あり |
 | Google Cloud SDK（gcloud） | 本番接続 | |
-| Java 21 以上 | Firebase Emulator | `.sdkmanrc` あり |
+| Java 25 以上 | Firebase Emulator | `.sdkmanrc` あり |
 
 Windows / Linux の前提は [Tauri の Prerequisites](https://tauri.app/start/prerequisites/) を参照してください。
 
@@ -26,7 +26,7 @@ pnpm tauri dev
 ## Emulator とテストデータ
 
 ```bash
-sdk env            # Java 21 に切り替え（sdkman を使う場合）
+sdk env            # Java 25 に切り替え（sdkman を使う場合）
 pnpm emulator      # Firestore（8080）と Authentication（9099）
 pnpm seed          # テストデータ（ドキュメント128件、ユーザー33人）を投入
 ```
