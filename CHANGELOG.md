@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- Updated the development tool `firebase-tools` to 16, which fixes the known vulnerabilities in `tar` and `minimatch` it brought in. The Firestore Emulator now needs Java 25 or later (development only; the app itself is not affected).
+
 ## [1.1.0] - 2026-12-02
 
 ### Added
