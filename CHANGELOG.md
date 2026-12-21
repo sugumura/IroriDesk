@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Screen readers now announce the **Saved & history** and **Export** buttons by name when the window is narrow and their labels are hidden.
+
 ## [1.1.0] - 2026-12-02
 
 ### Added
