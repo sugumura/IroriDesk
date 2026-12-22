@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Screen readers now announce the **Saved & history** and **Export** buttons by name when the window is narrow and their labels are hidden.
+
 ### Security
 
 - Updated the development tool `firebase-tools` to 16, which fixes the known vulnerabilities in `tar` and `minimatch` it brought in. The Firestore Emulator now needs Java 25 or later (development only; the app itself is not affected).
