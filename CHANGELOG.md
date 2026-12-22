@@ -6,14 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-22
+
 ### Fixed
 
 - Screen readers now announce the **Saved & history** and **Export** buttons by name when the window is narrow and their labels are hidden.
 
 ### Security
 
-- Updated the development tool `firebase-tools` to 16, which fixes the known vulnerabilities in `tar` and `minimatch` it brought in. The Firestore Emulator now needs Java 25 or later (development only; the app itself is not affected).
-- Updated `semver`, used only by development tools, to fix a known vulnerability (ReDoS in range parsing).
+- Updated the development tool `firebase-tools` to 16, which fixes the known vulnerabilities in `tar` it brought in. The Firestore Emulator now needs Java 25 or later (development only; the app itself is not affected).
+- Updated `minimatch` and `semver`, used only by development tools, to fix known vulnerabilities.
 
 ## [1.1.0] - 2026-12-02
 
@@ -151,7 +153,8 @@ First public release.
 - Connections to production projects (ADC or a gcloud account per connection) and the Firebase Emulator. Read-only: no API that writes data is ever called.
 - Signed and notarized macOS build (Apple Silicon / Intel).
 
-[Unreleased]: https://github.com/sugumura/IroriDesk/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/sugumura/IroriDesk/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/sugumura/IroriDesk/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/sugumura/IroriDesk/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/sugumura/IroriDesk/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/sugumura/IroriDesk/compare/v0.7.2...v1.0.0
