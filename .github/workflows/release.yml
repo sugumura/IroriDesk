@@ -106,7 +106,8 @@ jobs:
           curl -fsSL -o "$tmp/codesigntool.zip" \
             "https://github.com/SSLcom/CodeSignTool/releases/download/$CODESIGNTOOL_VERSION/CodeSignTool-$CODESIGNTOOL_VERSION.zip"
           mkdir -p "$dir"
-          unzip -q "$tmp/codesigntool.zip" -d "$dir"
+          # ランナーに unzip が無いことがあるので、Windows に付属の tar（zip も展開できる）を使う
+          "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$tmp/codesigntool.zip")" -C "$(cygpath -w "$dir")"
           # zip の中にフォルダが1段あれば、その中を使う
           [ -d "$dir/jar" ] || dir="$(dirname "$(find "$dir" -type d -name jar -not -path '*__MACOSX*' | head -1)")"
           echo "CODESIGNTOOL_DIR=$(cygpath -w "$dir")" >> "$GITHUB_ENV"
