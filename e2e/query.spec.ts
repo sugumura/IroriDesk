@@ -42,7 +42,7 @@ for (const size of SIZES) {
 
     test("フォームのボタンは1行にまとまり、limit のラベルと入力欄は離れない", async ({ page }) => {
       await openQuery(page, "logs");
-      const history = page.getByTitle(/保存したクエリと、クエリ履歴/);
+      const history = page.getByRole("button", { name: "保存済み・履歴" });
       const explain = page.getByRole("button", { name: "Explain" });
       const run = page.getByRole("button", { name: "実行", exact: true });
       // 3つのボタンは、折り返しても必ず同じ行に並ぶ
@@ -130,7 +130,7 @@ for (const size of SIZES) {
       await page.getByRole("button", { name: "実行", exact: true }).click();
       await expect(page.getByText(/^10 件/)).toBeVisible();
 
-      await page.getByTitle(/保存したクエリと、クエリ履歴/).click();
+      await page.getByRole("button", { name: "保存済み・履歴" }).click();
       const panel = page.getByRole("dialog");
       await panel.getByPlaceholder("入力中のクエリに名前を付けて保存").fill("エラーのログ");
       await panel.getByRole("button", { name: "保存", exact: true }).click();

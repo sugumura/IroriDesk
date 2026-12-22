@@ -226,7 +226,8 @@ export function HistoryButton({ tab }: { tab: QueryTab }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" title={t("query.history.buttonTitle")}>
+        {/* 幅が狭いとラベルを隠すので、名前は aria-label で付ける */}
+        <Button type="button" variant="ghost" size="sm" aria-label={t("query.history.button")} title={t("query.history.buttonTitle")}>
           <History /> <span className="hidden @lg:inline">{t("query.history.button")}</span>
           {count > 0 && <span className="text-xs text-muted-foreground">{count}</span>}
         </Button>
