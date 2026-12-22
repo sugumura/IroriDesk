@@ -12,7 +12,7 @@ How to build, test and release Irori Desk (Tauri 2 + React + Rust). For using th
 | Rust (stable) | Backend | Install with `rustup` |
 | Xcode Command Line Tools (macOS) | Build | You may need `sudo xcodebuild -license accept` once |
 | Google Cloud SDK (gcloud) | Production connections | |
-| Java 21+ | Firebase Emulator | See `.sdkmanrc` |
+| Java 25+ | Firebase Emulator | See `.sdkmanrc` |
 
 For Windows / Linux, see the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
 
@@ -26,7 +26,7 @@ pnpm tauri dev
 ## Emulator and test data
 
 ```bash
-sdk env            # switch to Java 21 (if you use sdkman)
+sdk env            # switch to Java 25 (if you use sdkman)
 pnpm emulator      # Firestore (8080) and Authentication (9099)
 pnpm seed          # load test data (128 documents, 33 users)
 ```
