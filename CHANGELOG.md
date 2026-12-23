@@ -6,7 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [1.1.1] - 2026-12-22
+## [1.1.2] - 2026-12-23
+
+Version 1.1.1 was not released because its Windows build failed; its changes are included here.
 
 ### Fixed
 
@@ -153,8 +155,8 @@ First public release.
 - Connections to production projects (ADC or a gcloud account per connection) and the Firebase Emulator. Read-only: no API that writes data is ever called.
 - Signed and notarized macOS build (Apple Silicon / Intel).
 
-[Unreleased]: https://github.com/sugumura/IroriDesk/compare/v1.1.1...HEAD
-[1.1.1]: https://github.com/sugumura/IroriDesk/compare/v1.1.0...v1.1.1
+[Unreleased]: https://github.com/sugumura/IroriDesk/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/sugumura/IroriDesk/compare/v1.1.0...v1.1.2
 [1.1.0]: https://github.com/sugumura/IroriDesk/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/sugumura/IroriDesk/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/sugumura/IroriDesk/compare/v0.7.2...v1.0.0
