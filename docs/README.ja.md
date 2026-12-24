@@ -35,6 +35,14 @@ macOS では [Homebrew](https://brew.sh) でもインストールできます。
 brew install --cask sugumura/tap/irori-desk
 ```
 
+Windows では [winget](https://learn.microsoft.com/ja-jp/windows/package-manager/winget/) でもインストールできます。
+
+```powershell
+winget install sugumura.IroriDesk
+```
+
+winget の版は、GitHub Releases より少し遅れることがあります。最新版には、アプリの中から上げられます。
+
 Windows のインストーラーは SSL.com のコード署名証明書で署名しています（[CODE_SIGNING.md](../CODE_SIGNING.md)）。証明書の評判が積み上がるまでは「Windows によって PC が保護されました」と表示されることがあります。その場合は「詳細情報 → 実行」で起動できます。
 
 本番プロジェクトに接続するには、[Google Cloud SDK（gcloud）](https://cloud.google.com/sdk/docs/install)も必要です。
