@@ -8,7 +8,6 @@ Irori Desk は、Firestore と Firebase Authentication に対して **読み取�
 
 ## 次に取り組むこと
 
-- **winget**：Windows で `winget install sugumura.IroriDesk` でインストールできるようにする。
 - **クエリの強化**
   - 結果の続きを読み込む（カーソルでのページ送り）
   - 合計と平均の集計
